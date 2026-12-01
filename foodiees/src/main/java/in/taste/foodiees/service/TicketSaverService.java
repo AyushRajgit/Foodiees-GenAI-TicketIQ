@@ -1,5 +1,6 @@
 package in.taste.foodiees.service;
 
+import in.taste.foodiees.dto.TicketRequestDTO;
 import in.taste.foodiees.dto.TicketResponseDTO;
 import in.taste.foodiees.entity.Ticket;
 import in.taste.foodiees.repository.TicketSaverRepository;
@@ -14,10 +15,10 @@ public class TicketSaverService {
         this.ticketSaverRepository = ticketSaverRepository;
     }
 
-    public void saveTicket(String email, String issue, TicketResponseDTO ticketResponse) {
+    public void saveTicket(TicketRequestDTO ticketRequestDTO, TicketResponseDTO ticketResponse) {
         Ticket ticket = new Ticket(
-                email,
-                issue,
+                ticketRequestDTO.getEmail(),
+                ticketRequestDTO.getIssue(),
                 ticketResponse.getSummary(),
                 ticketResponse.getTicketCategory(),
                 ticketResponse.getTicketPriority(),

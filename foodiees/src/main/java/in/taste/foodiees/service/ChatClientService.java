@@ -1,6 +1,14 @@
 package in.taste.foodiees.service;
 
+import in.taste.foodiees.dto.ChatClientRequest;
+import in.taste.foodiees.dto.ChatClientResponse;
+import in.taste.foodiees.entity.ChatMessage;
+import in.taste.foodiees.entity.Conversation;
+import in.taste.foodiees.enums.MessageRole;
+import in.taste.foodiees.repository.ChatMessageRepository;
+import in.taste.foodiees.repository.ConversationRepository;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -12,6 +20,8 @@ import java.util.List;
 @Service
 public class ChatClientService {
 
+    private final ConversationRepository conversationRepository;
+    private final ChatMessageRepository chatMessageRepository;
     private final ChatClient chatClient;
     private List<Message> HISTORY;
     private final String SYSTEM_PROMPT =
@@ -34,23 +44,57 @@ public class ChatClientService {
             
             """;
 
-    public ChatClientService(ChatClient.Builder chatClient) {
+    public ChatClientService(ConversationRepository conversationRepository, ChatMessageRepository chatMessageRepository, ChatClient.Builder chatClient) {
+        this.conversationRepository = conversationRepository;
+        this.chatMessageRepository = chatMessageRepository;
         this.chatClient = chatClient.build();
         this.HISTORY = new ArrayList<>();
     }
 
-    public String chatClient(String message) {
+    public ChatClientResponse chatClient(ChatClientRequest message) {
+        Conversation conversation;
 
-        HISTORY.add(new UserMessage(message));
+        if (message.getConversationId() == null) {
+            conversation = new Conversation();
+            conversation.setEmail(message.getEmail());
+            conversation = conversationRepository.save(conversation);
+        }
+        else {
+            conversation = conversationRepository.findByIdAndEmail(message.getConversationId(), message.getEmail())
+                    .orElseThrow(() -> new RuntimeException("Conversation not found"));
+        }
 
-        String output = chatClient.prompt()
+        List<ChatMessage> previousMessages = chatMessageRepository.findByConversation_IdOrderByTimestampAsc(conversation.getId());
+
+        for (ChatMessage chatMessage : previousMessages) {
+
+            if (chatMessage.getRole() == MessageRole.USER) {
+                HISTORY.add(new UserMessage(chatMessage.getContent()));
+            } else {
+                HISTORY.add(new AssistantMessage(chatMessage.getContent()));
+            }
+        }
+
+        HISTORY.add(new UserMessage(message.getRequestMessage()));
+
+
+        ChatClientResponse chatClientResponse = chatClient
+                .prompt()
                 .system(SYSTEM_PROMPT)
                 .messages(HISTORY)
                 .call()
-                .content();
+                .entity(ChatClientResponse.class);
 
-        HISTORY.add(new SystemMessage(output));
+        chatClientResponse.setConversationId(conversation.getId());
+        HISTORY.add(new AssistantMessage(chatClientResponse.getResponseMessage()));
 
-        return output;
+
+        ChatMessage userMessage = new ChatMessage(conversation, MessageRole.USER, message.getRequestMessage());
+        ChatMessage assistantMessage = new ChatMessage(conversation, MessageRole.ASSISTANT, chatClientResponse.getResponseMessage());
+
+        chatMessageRepository.save(userMessage);
+        chatMessageRepository.save(assistantMessage);
+
+        return chatClientResponse;
     }
 }

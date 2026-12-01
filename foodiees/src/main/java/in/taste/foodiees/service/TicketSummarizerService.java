@@ -1,5 +1,6 @@
 package in.taste.foodiees.service;
 
+import in.taste.foodiees.dto.TicketRequestDTO;
 import in.taste.foodiees.dto.TicketResponseDTO;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
@@ -7,7 +8,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class TicketSummarizerService {
 
-    private final String companySpecificPrompt = """
+    private final String SYSTEM_PROMPT = """
         You are an AI-powered customer support ticket analyzer
         for a food-related company.
 
@@ -52,15 +53,16 @@ public class TicketSummarizerService {
         this.ticketSaverService = ticketSaverService;
     }
 
-    public TicketResponseDTO summarize(String email, String issue) {
+    public TicketResponseDTO summarize(TicketRequestDTO ticketRequestDTO) {
          TicketResponseDTO ticketResponseDTO = chatClient
-                .prompt()
-                .user( companySpecificPrompt + "\n\nCustomer Complaint:\n" + issue)
-                .call()
+                 .prompt()
+                 .system(SYSTEM_PROMPT)
+                 .user(ticketRequestDTO.getIssue())
+                 .call()
                  .entity(TicketResponseDTO.class);
 
-         ticketResponseDTO.setEmail(email);
-         ticketSaverService.saveTicket(email, issue, ticketResponseDTO);
+         ticketResponseDTO.setEmail(ticketRequestDTO.getEmail());
+         ticketSaverService.saveTicket(ticketRequestDTO, ticketResponseDTO);
 
         return ticketResponseDTO;
     }
