@@ -14,7 +14,7 @@ import lombok.Setter;
 public class ChatClientRequest {
     @NotBlank
     @Email
-    private String Email;
+    private String email;
 
     private Long conversationId;
 

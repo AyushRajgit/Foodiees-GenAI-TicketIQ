@@ -2,6 +2,8 @@ package in.taste.foodiees.service;
 
 import in.taste.foodiees.dto.ChatClientRequest;
 import in.taste.foodiees.dto.ChatClientResponse;
+import in.taste.foodiees.dto.ChatMessageResponseDTO;
+import in.taste.foodiees.dto.ConversationResponseDTO;
 import in.taste.foodiees.entity.ChatMessage;
 import in.taste.foodiees.entity.Conversation;
 import in.taste.foodiees.enums.MessageRole;
@@ -10,12 +12,14 @@ import in.taste.foodiees.repository.ConversationRepository;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 
 @Service
 public class ChatClientService {
@@ -23,7 +27,6 @@ public class ChatClientService {
     private final ConversationRepository conversationRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatClient chatClient;
-    private List<Message> HISTORY;
     private final String SYSTEM_PROMPT =
             """
             You are a Customer Support Executive of our company
@@ -48,53 +51,95 @@ public class ChatClientService {
         this.conversationRepository = conversationRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.chatClient = chatClient.build();
-        this.HISTORY = new ArrayList<>();
     }
 
     public ChatClientResponse chatClient(ChatClientRequest message) {
         Conversation conversation;
+        String email = normalizeEmail(message.getEmail());
 
         if (message.getConversationId() == null) {
             conversation = new Conversation();
-            conversation.setEmail(message.getEmail());
+            conversation.setEmail(email);
             conversation = conversationRepository.save(conversation);
         }
         else {
-            conversation = conversationRepository.findByIdAndEmail(message.getConversationId(), message.getEmail())
+            conversation = conversationRepository.findByIdAndEmailIgnoreCase(message.getConversationId(), email)
                     .orElseThrow(() -> new RuntimeException("Conversation not found"));
         }
 
         List<ChatMessage> previousMessages = chatMessageRepository.findByConversation_IdOrderByTimestampAsc(conversation.getId());
 
+        List<Message> history = new ArrayList<>();
         for (ChatMessage chatMessage : previousMessages) {
 
             if (chatMessage.getRole() == MessageRole.USER) {
-                HISTORY.add(new UserMessage(chatMessage.getContent()));
+                history.add(new UserMessage(chatMessage.getContent()));
             } else {
-                HISTORY.add(new AssistantMessage(chatMessage.getContent()));
+                history.add(new AssistantMessage(chatMessage.getContent()));
             }
         }
 
-        HISTORY.add(new UserMessage(message.getRequestMessage()));
+        history.add(new UserMessage(message.getRequestMessage()));
 
 
         ChatClientResponse chatClientResponse = chatClient
                 .prompt()
                 .system(SYSTEM_PROMPT)
-                .messages(HISTORY)
+                .messages(history)
                 .call()
                 .entity(ChatClientResponse.class);
 
         chatClientResponse.setConversationId(conversation.getId());
-        HISTORY.add(new AssistantMessage(chatClientResponse.getResponseMessage()));
-
-
         ChatMessage userMessage = new ChatMessage(conversation, MessageRole.USER, message.getRequestMessage());
         ChatMessage assistantMessage = new ChatMessage(conversation, MessageRole.ASSISTANT, chatClientResponse.getResponseMessage());
 
         chatMessageRepository.save(userMessage);
         chatMessageRepository.save(assistantMessage);
+        conversation.setUpdatedAt(LocalDateTime.now());
+        conversationRepository.save(conversation);
 
         return chatClientResponse;
+    }
+
+    public List<ConversationResponseDTO> getConversations(String email) {
+        List<Conversation> conversations = conversationRepository.findByEmailIgnoreCaseOrderByUpdatedAtDesc(normalizeEmail(email));
+
+        List<ConversationResponseDTO> conversationResponse = new ArrayList<>();
+        for (Conversation conversation : conversations) {
+            conversationResponse.add(toConversationResponse(conversation));
+        }
+
+        return conversationResponse;
+    }
+
+    public Optional<ConversationResponseDTO> getConversation(Long conversationId, String email) {
+        return conversationRepository.findByIdAndEmailIgnoreCase(conversationId, normalizeEmail(email))
+                .map(this::toConversationResponse);
+    }
+
+    private ConversationResponseDTO toConversationResponse(Conversation conversation) {
+        List<ChatMessageResponseDTO> chatMessages = new ArrayList<>();
+        for (ChatMessage chatMessage : chatMessageRepository.findByConversation_IdOrderByTimestampAsc(conversation.getId())) {
+            chatMessages.add(new ChatMessageResponseDTO(
+                    chatMessage.getId(),
+                    chatMessage.getRole(),
+                    chatMessage.getContent(),
+                    chatMessage.getTimestamp()
+            ));
+        }
+
+        ConversationResponseDTO conversationResponseDTO = new ConversationResponseDTO(
+                conversation.getId(),
+                conversation.getEmail(),
+                conversation.getCreatedAt(),
+                conversation.getUpdatedAt(),
+                chatMessages
+        );
+
+        return conversationResponseDTO;
+    }
+
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

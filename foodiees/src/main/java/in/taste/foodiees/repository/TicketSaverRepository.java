@@ -24,4 +24,6 @@ public interface TicketSaverRepository extends JpaRepository<Ticket,Long> {
     public void deleteById(long id);
 
     public void deleteByEmail(Ticket ticket);
+
+    List<Ticket> findAllByEmail(String email);
 }

@@ -1,9 +1,13 @@
 package in.taste.foodiees.service;
 
+import in.taste.foodiees.dto.TicketHistoryDTO;
 import in.taste.foodiees.dto.TicketRequestDTO;
 import in.taste.foodiees.dto.TicketResponseDTO;
+import in.taste.foodiees.entity.Ticket;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 @Service
 public class TicketSummarizerService {
@@ -65,5 +69,9 @@ public class TicketSummarizerService {
          ticketSaverService.saveTicket(ticketRequestDTO, ticketResponseDTO);
 
         return ticketResponseDTO;
+    }
+
+    public List<TicketHistoryDTO> ticketHistory(String email) {
+        return ticketSaverService.ticketHistory(email);
     }
 }
