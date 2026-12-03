@@ -6,7 +6,7 @@ This repo builds the React frontend and Spring Boot API into one image. Spring s
 
 1. Push this repository to a Git provider connected to Render.
 2. In Render, create or sync a Blueprint for this repository. Render reads the root `render.yaml` and builds the root `Dockerfile`; the Blueprint references the existing `url-shortener-service-db` PostgreSQL service.
-3. Enter `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, and `NVIDIA_MODEL_ID` when prompted. Deploy the web service in the same region as the existing Postgres service. The current `render.yaml` region is Singapore; change it if the database is in another region.
+3. Enter `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, and `NVIDIA_MODEL_ID` when prompted. The Blueprint deploys the web service in Oregon to match the existing Postgres service.
 
 Foodiees connects to the default logical database from the existing service's connection string. Its Hibernate configuration creates/updates the Foodiees tables in that same database, so both apps share one database and database user. The Blueprint does not create another Postgres instance. Make sure the two apps don't use conflicting table names.
 
